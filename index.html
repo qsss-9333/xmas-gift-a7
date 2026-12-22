@@ -4756,6 +4756,23 @@ void main() {
   document.addEventListener('fullscreenchange', function(){
     if (!document.fullscreenElement && !document.webkitFullscreenElement) root.classList.remove('fs-auto');
   });
+  // 「全屏欣赏」按钮接管：任何环境都先切换欣赏态；支持真全屏的再顺带进全屏
+  document.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('#fullscreen') : null;
+    if (!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var on = root.classList.toggle('fs-auto');
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    try{
+      if (on && document.fullscreenEnabled && !fsEl){
+        var p = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen();
+        if (p && p.catch) p.catch(function(){});
+      } else if (!on && fsEl){
+        var ex = document.exitFullscreen || document.webkitExitFullscreen;
+        if (ex){ var q = ex.call(document); if (q && q.catch) q.catch(function(){}); }
+      }
+    }catch(err){}
+  }, true);
   var btn = document.getElementById('fs-toggle');
   if (btn){
     btn.addEventListener('click', function(e){
