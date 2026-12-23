@@ -4926,12 +4926,7 @@ void main() {
     requestAnimationFrame(frame);
   }
 
-  var born = Date.now();
-  (function waitReady(){
-    var ld = document.getElementById('loading');
-    if (!ld || ld.hidden || Date.now() - born > 6500){ begin(); }
-    else { setTimeout(waitReady, 150); }
-  })();
+  begin();
 })();
 </script>
 </body></html>
