@@ -4809,12 +4809,13 @@ void main() {
   window.addEventListener('resize', size);
 
   var T_FLY = 1700, T_SETTLE = 380, T_REVEAL = 2500, T_HOLD = 1100, T_FADE = 900;
-  var LEVELS = 30, PER = 26, TURNS = 1.15, ROT_SPEED = 0.9;
-  var APEX = 0.185, BASE = 0.80;
+  var LEVELS = 28, PER = 36, TURNS = 2.1, ROT_SPEED = 0.95;
+  var APEX = 0.17, BASE = 0.82;
   var t0 = 0, started = false;
 
   function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
   function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function rnd(a, b){ var v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }
 
   function star(cx, cy, r, rot, alpha){
     ctx.save();
@@ -4839,13 +4840,11 @@ void main() {
     ctx.restore();
   }
 
+  var COLORS = ['rgba(255,255,255,', 'rgba(248,186,209,', 'rgba(255,246,232,', 'rgba(240,217,166,', 'rgba(236,198,214,'];
   function paint(arr){
     for (var k = 0; k < arr.length; k++){
       var o = arr[k];
-      ctx.fillStyle = o.c === 0 ? 'rgba(255,255,255,' + o.a + ')'
-                    : (o.c === 1 || o.c === 2 || o.c === 3) ? 'rgba(248,186,209,' + o.a + ')'
-                    : o.c === 4 ? 'rgba(240,217,166,' + o.a + ')'
-                    : 'rgba(255,238,212,' + o.a + ')';
+      ctx.fillStyle = COLORS[o.c] + o.a + ')';
       ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -4853,23 +4852,26 @@ void main() {
   function drawTree(rot, reveal, alphaAll){
     var back = [], front = [];
     var apexY = H * APEX, baseY = H * BASE;
-    var maxR = Math.min(W * 0.335, (baseY - apexY) * 0.315);
+    var maxR = Math.min(W * 0.36, (baseY - apexY) * 0.33);
     for (var j = 0; j < LEVELS; j++){
       var s = (j + 0.5) / LEVELS;
       if (s > reveal) continue;
       var y = apexY + (baseY - apexY) * s;
-      var rad = maxR * Math.pow(s, 0.88);
-      var edge = 1 - clamp((reveal - s) / 0.09, 0, 1) * 0.5;
+      var rad = maxR * Math.pow(s, 0.92);
+      var edge = 1 - clamp((reveal - s) / 0.09, 0, 1) * 0.45;
       for (var k = 0; k < PER; k++){
-        var ang = k / PER * Math.PI * 2 + rot + s * Math.PI * 2 * TURNS;
+        var jitter = rnd(j + 1, k + 1);
+        var jit2 = rnd(k + 7, j + 3);
+        var ang = k / PER * Math.PI * 2 + rot + s * Math.PI * 2 * TURNS + (jitter - 0.5) * 0.09;
+        var rr = rad * (0.94 + jitter * 0.12);
         var z = Math.sin(ang);
-        var al = alphaAll * (0.26 + 0.58 * (0.5 + 0.5 * z)) * edge;
+        var al = alphaAll * (0.24 + 0.6 * (0.5 + 0.5 * z)) * edge;
         var item = {
-          x: W / 2 + Math.cos(ang) * rad,
-          y: y + Math.sin(ang) * 2.5,
+          x: W / 2 + Math.cos(ang) * rr,
+          y: y + Math.sin(ang) * 3 + (jit2 - 0.5) * 7,
           a: al,
-          r: 0.85 + (0.5 + 0.5 * z) * 1.5,
-          c: (j * 5 + k) % 9
+          r: 0.8 + (0.5 + 0.5 * z) * 1.6,
+          c: (j + k * 3) % 5
         };
         if (z < 0) back.push(item); else front.push(item);
       }
@@ -4907,8 +4909,10 @@ void main() {
       var aAll = 1;
       if (t > holdEnd) aAll = clamp(1 - (t - holdEnd) / T_FADE, 0, 1);
       drawTree(spin, Math.max(rev, 0.03), aAll);
-      var tp = clamp((t - settleEnd) / (T_REVEAL * 0.9), 0, 1);
-      star(W / 2, apexY - Math.sin(tp * Math.PI) * 4, 21 * (1 - tp * 0.34), t / 400, aAll);
+      if (t > settleEnd){
+        var tp = clamp((t - settleEnd) / (T_REVEAL * 0.9), 0, 1);
+        star(W / 2, apexY - Math.sin(tp * Math.PI) * 4, 21 * (1 - tp * 0.34), t / 400, aAll);
+      }
     }
 
     if (t < holdEnd + T_FADE){
