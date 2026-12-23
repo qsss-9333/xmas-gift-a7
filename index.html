@@ -4808,41 +4808,59 @@ void main() {
   size();
   window.addEventListener('resize', size);
 
-  var T_HOP = 2000, T_REVEAL = 2700, T_HOLD = 1200, T_FADE = 900;
-  var HOPS = 5;
-  var LEVELS = 28, PER = 36, TURNS = 2.1, ROT_SPEED = 0.95;
+  var T_HOP = 1700, T_SPIRAL = 3900, T_HOLD = 950, T_FADE = 950;
+  var HOPS = 4;
+  var LEVELS = 28, PER = 36, TURNS = 2.1;
   var APEX = 0.175, BASE = 0.84;
   var SX = 0.12, SY = 0.90;
-  var t0 = 0, started = false;
+  var t0 = 0, started = false, lastT = 0;
 
-  function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
   function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function easeIO(p){ return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; }
   function rnd(a, b){ var v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }
 
-  function pathAt(u){
-    var x = SX * W + (W / 2 - SX * W) * u;
-    var y = SY * H + (H * APEX - SY * H) * Math.pow(u, 0.88);
-    return { x: x, y: y };
+  function geo(){
+    var apexY = H * APEX, baseY = H * BASE;
+    return { apexY: apexY, baseY: baseY, maxR: Math.min(W * 0.36, (baseY - apexY) * 0.33) };
   }
 
-  var landings = [];
-  (function(){
-    for (var i = 1; i <= HOPS; i++) landings.push({ u: i / HOPS, t: T_HOP * i / HOPS });
-  })();
+  var sparks = [];
+  function spawnSpark(x, y, a, n, spread){
+    for (var i = 0; i < n; i++){
+      var ang = a + (Math.random() - 0.5) * spread;
+      var sp = 0.25 + Math.random() * 0.95;
+      sparks.push({ x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 0.12,
+        life: 0, max: 340 + Math.random() * 360, r: 0.7 + Math.random() * 1.3 });
+    }
+    if (sparks.length > 240) sparks.splice(0, sparks.length - 240);
+  }
+  function drawSparks(dt, alpha){
+    for (var i = sparks.length - 1; i >= 0; i--){
+      var s = sparks[i];
+      s.life += dt;
+      if (s.life > s.max){ sparks.splice(i, 1); continue; }
+      s.x += s.vx; s.y += s.vy;
+      s.vy += 0.004; s.vx *= 0.985;
+      var p = s.life / s.max;
+      ctx.fillStyle = 'rgba(255,238,206,' + ((1 - p) * 0.9 * alpha).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (1 - p * 0.5), 0, Math.PI * 2); ctx.fill();
+    }
+  }
 
   function starShape(cx, cy, r, rot, alpha, squash){
+    if (alpha <= 0.01) return;
     ctx.save();
     ctx.globalAlpha = alpha;
-    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 2.6);
+    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 2.8);
     g.addColorStop(0, 'rgba(255,248,228,.95)');
-    g.addColorStop(.42, 'rgba(255,214,150,.45)');
+    g.addColorStop(.4, 'rgba(255,214,150,.42)');
     g.addColorStop(1, 'rgba(255,200,140,0)');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, r * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r * 2.8, 0, Math.PI * 2); ctx.fill();
     ctx.translate(cx, cy);
-    ctx.scale(1 + squash * 0.35, 1 - squash * 0.35);
+    ctx.scale(1 + squash * 0.3, 1 - squash * 0.3);
     ctx.shadowColor = 'rgba(255,235,200,.9)';
-    ctx.shadowBlur = r * 1.6;
+    ctx.shadowBlur = r * 1.4;
     ctx.fillStyle = '#fff8e6';
     ctx.beginPath();
     for (var i = 0; i < 8; i++){
@@ -4855,105 +4873,124 @@ void main() {
     ctx.restore();
   }
 
-  function ripples(t){
-    for (var i = 0; i < landings.length; i++){
-      var age = t - landings[i].t;
-      if (age < 0 || age > 760) continue;
-      var p = age / 760;
-      var pt = pathAt(landings[i].u);
-      var e = easeOut(p);
-      ctx.save();
-      ctx.globalAlpha = (1 - p) * 0.85;
-      ctx.strokeStyle = 'rgba(255,226,186,1)';
-      ctx.lineWidth = 1.6 * (1 - p) + 0.5;
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y + 8, 8 + e * 52, (8 + e * 52) * 0.32, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = (1 - p) * 0.4;
-      ctx.beginPath();
-      ctx.ellipse(pt.x, pt.y + 8, (8 + e * 52) * 0.55, (8 + e * 52) * 0.32 * 0.55, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
   var COLORS = ['rgba(255,255,255,', 'rgba(248,186,209,', 'rgba(255,246,232,', 'rgba(240,217,166,', 'rgba(236,198,214,'];
-  function paint(arr){
-    for (var k = 0; k < arr.length; k++){
-      var o = arr[k];
-      ctx.fillStyle = COLORS[o.c] + o.a + ')';
-      ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function drawTree(rot, reveal, alphaAll){
-    var back = [], front = [];
-    var apexY = H * APEX, baseY = H * BASE;
-    var maxR = Math.min(W * 0.36, (baseY - apexY) * 0.33);
-    var frontier = 1 - reveal;
+  function drawBuild(b, rot, alphaAll){
+    var g = geo(), back = [], front = [];
     for (var j = 0; j < LEVELS; j++){
-      var s = (j + 0.5) / LEVELS;
-      if (s < frontier) continue;
-      var y = apexY + (baseY - apexY) * s;
-      var rad = maxR * Math.pow(s, 0.92);
-      var near = clamp(1 - Math.abs(s - frontier) / 0.06, 0, 1);
-      var boost = 1 + near * 0.9;
+      var s = 1 - (j + 0.5) / LEVELS;
+      var y = g.apexY + (g.baseY - g.apexY) * s;
+      var rad = g.maxR * Math.pow(s, 0.92);
       for (var k = 0; k < PER; k++){
+        var u = j + k / PER;
+        if (u > b) continue;
         var jitter = rnd(j + 1, k + 1);
         var jit2 = rnd(k + 7, j + 3);
-        var ang = k / PER * Math.PI * 2 + rot + s * Math.PI * 2 * TURNS + (jitter - 0.5) * 0.09;
-        var rr = rad * (0.94 + jitter * 0.12);
+        var ang = (k / PER + TURNS * s + j) * Math.PI * 2 + rot + (jitter - 0.5) * 0.08;
         var z = Math.sin(ang);
-        var al = clamp(alphaAll * (0.24 + 0.6 * (0.5 + 0.5 * z)) * boost, 0, 1);
+        var born = clamp((b - u) * 4, 0, 1);
+        var pop = clamp(1 - (b - u) * 2.5, 0, 1);
+        var al = clamp(alphaAll * born * (0.22 + 0.62 * (0.5 + 0.5 * z)) * (1 + pop * 1.3), 0, 1);
         var item = {
-          x: W / 2 + Math.cos(ang) * rr,
+          x: W / 2 + Math.cos(ang) * rad * (0.94 + jitter * 0.12),
           y: y + Math.sin(ang) * 3 + (jit2 - 0.5) * 7,
           a: al,
-          r: 0.8 + (0.5 + 0.5 * z) * 1.6 + near * 0.8,
+          r: 0.8 + (0.5 + 0.5 * z) * 1.6 + pop * 1.5,
           c: (j + k * 3) % 5
         };
         if (z < 0) back.push(item); else front.push(item);
       }
     }
-    paint(back); paint(front);
+    for (var pass = 0; pass < 2; pass++){
+      var arr = pass === 0 ? back : front;
+      for (var q = 0; q < arr.length; q++){
+        var o = arr[q];
+        ctx.fillStyle = COLORS[o.c] + o.a.toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  var landings = [];
+  function entryPoint(){
+    var g = geo();
+    return { x: W / 2 + Math.cos(Math.PI * 2 * TURNS) * g.maxR, y: g.baseY };
+  }
+
+  function ripples(t){
+    for (var i = 0; i < landings.length; i++){
+      var age = t - landings[i].t;
+      if (age < 0 || age > 800) continue;
+      var p = age / 800, e = easeIO(p), pt = landings[i];
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.8;
+      ctx.strokeStyle = 'rgba(255,226,186,1)';
+      ctx.lineWidth = 1.6 * (1 - p) + 0.5;
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 6, 7 + e * 46, (7 + e * 46) * 0.32, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = (1 - p) * 0.35;
+      ctx.beginPath(); ctx.ellipse(pt.x, pt.y + 6, (7 + e * 46) * 0.55, (7 + e * 46) * 0.18, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function hopState(t){
+    var E = entryPoint();
+    var p = clamp(t / T_HOP, 0, 1) * HOPS;
+    var hi = Math.min(HOPS - 1, Math.floor(p));
+    var f = p - hi;
+    var u0 = hi / HOPS, u1 = (hi + 1) / HOPS;
+    var x0 = SX * W + (E.x - SX * W) * u0, y0 = SY * H + (E.y - SY * H) * u0;
+    var x1 = SX * W + (E.x - SX * W) * u1, y1 = SY * H + (E.y - SY * H) * u1;
+    return {
+      x: x0 + (x1 - x0) * f,
+      y: y0 + (y1 - y0) * f - Math.sin(Math.PI * f) * H * 0.05,
+      squash: Math.max(0, 1 - f * 3.4) * 0.45
+    };
   }
 
   function frame(now){
     if (!t0) t0 = now;
     var t = now - t0;
+    var dt = lastT ? Math.min(60, t - lastT) : 16;
+    lastT = t;
     ctx.clearRect(0, 0, W, H);
 
-    var hopEnd = T_HOP, revealStart = T_HOP + 120;
-    var revealEnd = revealStart + T_REVEAL, holdEnd = revealEnd + T_HOLD;
-    var apexY = H * APEX;
+    var g = geo();
+    var rot = t * 0.00016;
+    var spiralEnd = T_HOP + T_SPIRAL;
+    var holdEnd = spiralEnd + T_HOLD;
+    var aAll = t > holdEnd ? clamp(1 - (t - holdEnd) / T_FADE, 0, 1) : 1;
 
-    if (t < hopEnd + 200){
-      var hf = clamp(t / T_HOP, 0, 1) * HOPS;
-      var hi = Math.min(HOPS - 1, Math.floor(hf));
-      var f = hf - hi;
-      var p0 = pathAt(hi / HOPS), p1 = pathAt((hi + 1) / HOPS);
-      var x = p0.x + (p1.x - p0.x) * f;
-      var y = p0.y + (p1.y - p0.y) * f - Math.sin(Math.PI * f) * H * 0.055;
-      var squash = Math.max(0, 1 - f * 3.2) * 0.5;
-      var r = 15 + Math.min(t / 600, 1) * 5;
-      if (t >= hopEnd){
-        var after = t - hopEnd;
-        x = W / 2; y = apexY - Math.sin(clamp(after / 200, 0, 1) * Math.PI) * 6;
-        r = 22; squash = Math.max(0, 0.4 - after / 500);
+    var sx, sy, starAlpha = aAll, squash = 0, starR = 16 + Math.sin(t / 260) * 1.4;
+    var b = 0;
+
+    if (t < T_HOP){
+      var hp = hopState(t);
+      sx = hp.x; sy = hp.y; squash = hp.squash;
+      for (var li = 1; li <= HOPS; li++){
+        var lt = T_HOP * li / HOPS;
+        if (!landings[li - 1] && t >= lt){
+          var lx = SX * W + (entryPoint().x - SX * W) * (li / HOPS);
+          var ly = SY * H + (entryPoint().y - SY * H) * (li / HOPS);
+          landings[li - 1] = { x: lx, y: ly, t: lt };
+          spawnSpark(lx, ly, -Math.PI / 2, 9, Math.PI);
+        }
       }
-      starShape(x, y, r, t / 420, 1, squash);
-    }
-
-    ripples(t);
-
-    if (t >= revealStart && t <= holdEnd + T_FADE){
-      var rev = easeOut(clamp((t - revealStart) / T_REVEAL, 0, 1));
-      var spin = (t - revealStart) / 1000 * ROT_SPEED;
-      var aAll = 1;
-      if (t > holdEnd) aAll = clamp(1 - (t - holdEnd) / T_FADE, 0, 1);
-      drawTree(spin, Math.max(rev, 0.02), aAll);
-      var tp = clamp((t - revealStart) / (T_REVEAL * 0.9), 0, 1);
-      starShape(W / 2, apexY - Math.sin(tp * Math.PI) * 4, 21 * (1 - tp * 0.3), t / 400, aAll, 0);
+      ripples(t);
+      drawSparks(dt, 1);
+      starShape(sx, sy, starR, t / 420, 1, squash);
+    } else {
+      var bp = clamp((t - T_HOP) / T_SPIRAL, 0, 1);
+      b = bp * LEVELS;
+      var s = clamp(1 - b / LEVELS, 0, 1);
+      var y = g.apexY + (g.baseY - g.apexY) * s;
+      var rad = g.maxR * Math.pow(s, 0.92);
+      var ang = (b + TURNS * s) * Math.PI * 2 + rot;
+      sx = W / 2 + Math.cos(ang) * rad;
+      sy = y + Math.sin(ang) * 3;
+      spawnSpark(sx, sy, ang + Math.PI, 3, 2.2);
+      drawBuild(b, rot, aAll);
+      drawSparks(dt, aAll);
+      starShape(sx, sy, Math.max(6, starR * (0.55 + 0.45 * s)), t / 400, aAll, 0);
     }
 
     if (t < holdEnd + T_FADE){
@@ -4967,7 +5004,7 @@ void main() {
   function begin(){
     if (started) return;
     started = true;
-    t0 = 0;
+    t0 = 0; lastT = 0;
     requestAnimationFrame(frame);
   }
 
