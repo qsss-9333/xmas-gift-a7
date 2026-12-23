@@ -4808,16 +4808,29 @@ void main() {
   size();
   window.addEventListener('resize', size);
 
-  var T_FLY = 1700, T_SETTLE = 380, T_REVEAL = 2500, T_HOLD = 1100, T_FADE = 900;
+  var T_HOP = 2000, T_REVEAL = 2700, T_HOLD = 1200, T_FADE = 900;
+  var HOPS = 5;
   var LEVELS = 28, PER = 36, TURNS = 2.1, ROT_SPEED = 0.95;
-  var APEX = 0.17, BASE = 0.82;
+  var APEX = 0.175, BASE = 0.84;
+  var SX = 0.12, SY = 0.90;
   var t0 = 0, started = false;
 
   function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
   function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
   function rnd(a, b){ var v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }
 
-  function star(cx, cy, r, rot, alpha){
+  function pathAt(u){
+    var x = SX * W + (W / 2 - SX * W) * u;
+    var y = SY * H + (H * APEX - SY * H) * Math.pow(u, 0.88);
+    return { x: x, y: y };
+  }
+
+  var landings = [];
+  (function(){
+    for (var i = 1; i <= HOPS; i++) landings.push({ u: i / HOPS, t: T_HOP * i / HOPS });
+  })();
+
+  function starShape(cx, cy, r, rot, alpha, squash){
     ctx.save();
     ctx.globalAlpha = alpha;
     var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 2.6);
@@ -4826,18 +4839,42 @@ void main() {
     g.addColorStop(1, 'rgba(255,200,140,0)');
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy, r * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(cx, cy);
+    ctx.scale(1 + squash * 0.35, 1 - squash * 0.35);
     ctx.shadowColor = 'rgba(255,235,200,.9)';
-    ctx.shadowBlur = r * 1.7;
+    ctx.shadowBlur = r * 1.6;
     ctx.fillStyle = '#fff8e6';
     ctx.beginPath();
     for (var i = 0; i < 8; i++){
       var rr = (i % 2 === 0) ? r : r * 0.34;
       var a = rot + i * Math.PI / 4;
-      var x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      var x = Math.cos(a) * rr, y = Math.sin(a) * rr;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.closePath(); ctx.fill();
     ctx.restore();
+  }
+
+  function ripples(t){
+    for (var i = 0; i < landings.length; i++){
+      var age = t - landings[i].t;
+      if (age < 0 || age > 760) continue;
+      var p = age / 760;
+      var pt = pathAt(landings[i].u);
+      var e = easeOut(p);
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.85;
+      ctx.strokeStyle = 'rgba(255,226,186,1)';
+      ctx.lineWidth = 1.6 * (1 - p) + 0.5;
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y + 8, 8 + e * 52, (8 + e * 52) * 0.32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = (1 - p) * 0.4;
+      ctx.beginPath();
+      ctx.ellipse(pt.x, pt.y + 8, (8 + e * 52) * 0.55, (8 + e * 52) * 0.32 * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   var COLORS = ['rgba(255,255,255,', 'rgba(248,186,209,', 'rgba(255,246,232,', 'rgba(240,217,166,', 'rgba(236,198,214,'];
@@ -4853,24 +4890,26 @@ void main() {
     var back = [], front = [];
     var apexY = H * APEX, baseY = H * BASE;
     var maxR = Math.min(W * 0.36, (baseY - apexY) * 0.33);
+    var frontier = 1 - reveal;
     for (var j = 0; j < LEVELS; j++){
       var s = (j + 0.5) / LEVELS;
-      if (s > reveal) continue;
+      if (s < frontier) continue;
       var y = apexY + (baseY - apexY) * s;
       var rad = maxR * Math.pow(s, 0.92);
-      var edge = 1 - clamp((reveal - s) / 0.09, 0, 1) * 0.45;
+      var near = clamp(1 - Math.abs(s - frontier) / 0.06, 0, 1);
+      var boost = 1 + near * 0.9;
       for (var k = 0; k < PER; k++){
         var jitter = rnd(j + 1, k + 1);
         var jit2 = rnd(k + 7, j + 3);
         var ang = k / PER * Math.PI * 2 + rot + s * Math.PI * 2 * TURNS + (jitter - 0.5) * 0.09;
         var rr = rad * (0.94 + jitter * 0.12);
         var z = Math.sin(ang);
-        var al = alphaAll * (0.24 + 0.6 * (0.5 + 0.5 * z)) * edge;
+        var al = clamp(alphaAll * (0.24 + 0.6 * (0.5 + 0.5 * z)) * boost, 0, 1);
         var item = {
           x: W / 2 + Math.cos(ang) * rr,
           y: y + Math.sin(ang) * 3 + (jit2 - 0.5) * 7,
           a: al,
-          r: 0.8 + (0.5 + 0.5 * z) * 1.6,
+          r: 0.8 + (0.5 + 0.5 * z) * 1.6 + near * 0.8,
           c: (j + k * 3) % 5
         };
         if (z < 0) back.push(item); else front.push(item);
@@ -4884,35 +4923,37 @@ void main() {
     var t = now - t0;
     ctx.clearRect(0, 0, W, H);
 
-    var flyEnd = T_FLY, settleEnd = T_FLY + T_SETTLE;
-    var revealEnd = settleEnd + T_REVEAL, holdEnd = revealEnd + T_HOLD;
+    var hopEnd = T_HOP, revealStart = T_HOP + 120;
+    var revealEnd = revealStart + T_REVEAL, holdEnd = revealEnd + T_HOLD;
     var apexY = H * APEX;
 
-    if (t < settleEnd){
-      var k1 = clamp(t / T_FLY, 0, 1);
-      var e = easeOut(k1);
-      var x = -50 + (W / 2 + 50) * e;
-      var hop = Math.abs(Math.sin(Math.PI * 3 * k1));
-      var y = apexY - hop * H * 0.075;
-      var r = 9 + 13 * e;
-      if (t > flyEnd){
-        var sd = (t - flyEnd) / T_SETTLE;
-        y = apexY - Math.sin(sd * Math.PI) * 11;
-        r = 22 + Math.sin(sd * Math.PI) * 5;
+    if (t < hopEnd + 200){
+      var hf = clamp(t / T_HOP, 0, 1) * HOPS;
+      var hi = Math.min(HOPS - 1, Math.floor(hf));
+      var f = hf - hi;
+      var p0 = pathAt(hi / HOPS), p1 = pathAt((hi + 1) / HOPS);
+      var x = p0.x + (p1.x - p0.x) * f;
+      var y = p0.y + (p1.y - p0.y) * f - Math.sin(Math.PI * f) * H * 0.055;
+      var squash = Math.max(0, 1 - f * 3.2) * 0.5;
+      var r = 15 + Math.min(t / 600, 1) * 5;
+      if (t >= hopEnd){
+        var after = t - hopEnd;
+        x = W / 2; y = apexY - Math.sin(clamp(after / 200, 0, 1) * Math.PI) * 6;
+        r = 22; squash = Math.max(0, 0.4 - after / 500);
       }
-      star(x, y, r, t / 430, 1);
+      starShape(x, y, r, t / 420, 1, squash);
     }
 
-    if (t >= flyEnd * 0.92 && t <= holdEnd + T_FADE){
-      var rev = easeOut(clamp((t - flyEnd * 0.92) / T_REVEAL, 0, 1));
-      var spin = (t - flyEnd * 0.92) / 1000 * ROT_SPEED;
+    ripples(t);
+
+    if (t >= revealStart && t <= holdEnd + T_FADE){
+      var rev = easeOut(clamp((t - revealStart) / T_REVEAL, 0, 1));
+      var spin = (t - revealStart) / 1000 * ROT_SPEED;
       var aAll = 1;
       if (t > holdEnd) aAll = clamp(1 - (t - holdEnd) / T_FADE, 0, 1);
-      drawTree(spin, Math.max(rev, 0.03), aAll);
-      if (t > settleEnd){
-        var tp = clamp((t - settleEnd) / (T_REVEAL * 0.9), 0, 1);
-        star(W / 2, apexY - Math.sin(tp * Math.PI) * 4, 21 * (1 - tp * 0.34), t / 400, aAll);
-      }
+      drawTree(spin, Math.max(rev, 0.02), aAll);
+      var tp = clamp((t - revealStart) / (T_REVEAL * 0.9), 0, 1);
+      starShape(W / 2, apexY - Math.sin(tp * Math.PI) * 4, 21 * (1 - tp * 0.3), t / 400, aAll, 0);
     }
 
     if (t < holdEnd + T_FADE){
