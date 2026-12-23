@@ -221,7 +221,7 @@ html:fullscreen #photo-dialog .photo-caption{display:block !important}
 html.fs-auto #fs-toggle{display:grid}
 body:has(#photo-dialog[open]) #fs-toggle{display:none}
 #fs-toggle:active,#fs-toggle:hover{opacity:.92}
-</style><style>#fs-toggle{right:calc(16px + env(safe-area-inset-right))!important;bottom:calc(16px + env(safe-area-inset-bottom))!important}#photo-dialog{padding-bottom:calc(10px + env(safe-area-inset-bottom))}html:not(.fs-auto) .topbar{top:calc(26px + env(safe-area-inset-top))}</style><style>#xmas-sign{display:none;position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));z-index:39;text-align:center;pointer-events:none;padding:0 64px;color:#e8cb92;text-shadow:0 2px 14px rgba(0,0,0,.9),0 0 30px rgba(0,0,0,.65)}html.fs-auto #xmas-sign{display:block}body:has(#photo-dialog[open]) #xmas-sign{display:none}#xmas-sign .who{display:block;font-size:13px;letter-spacing:4px;opacity:.88}#xmas-sign .wish{display:block;margin-top:3px;font-size:23px;letter-spacing:.6px;color:#f0d9a6;font-family:'Snell Roundhand','Segoe Script','Brush Script MT',Georgia,serif}</style></head>
+</style><style>#fs-toggle{right:calc(16px + env(safe-area-inset-right))!important;bottom:calc(16px + env(safe-area-inset-bottom))!important}#photo-dialog{padding-bottom:calc(10px + env(safe-area-inset-bottom))}html:not(.fs-auto) .topbar{top:calc(26px + env(safe-area-inset-top))}</style><style>#xmas-sign{display:none;position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom));z-index:39;text-align:center;pointer-events:none;padding:0 64px;color:#e8cb92;text-shadow:0 2px 14px rgba(0,0,0,.9),0 0 30px rgba(0,0,0,.65)}html.fs-auto #xmas-sign{display:block}body:has(#photo-dialog[open]) #xmas-sign{display:none}#xmas-sign .who{display:block;font-size:13px;letter-spacing:4px;opacity:.88}#xmas-sign .wish{display:block;margin-top:3px;font-size:23px;letter-spacing:.6px;color:#f0d9a6;font-family:'Snell Roundhand','Segoe Script','Brush Script MT',Georgia,serif}</style><style>#intro-anim{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 42%,#0d1f19 0%,#06100c 62%,#040a08 100%);pointer-events:none;opacity:1;transition:opacity .9s ease}#intro-anim.out{opacity:0}</style></head>
 <body>
 <div id="scene" aria-label="可旋转的圣诞粒子场景"></div>
 <header class="topbar"><a class="brand" href="#">✦ <span>拾光圣诞<small>A LITTLE CHRISTMAS MAGIC</small></span></a><div class="top-actions"><span class="privacy">本地运行 · 照片不上传</span><button id="fullscreen" class="quiet" title="只看作品，按 Esc 退出全屏">全屏欣赏</button></div></header>
@@ -4786,6 +4786,152 @@ void main() {
       root.classList.remove('fs-auto');
     });
   }
+})();
+</script>
+
+<script>
+(function(){
+  if (window.__introAnimDone) return;
+  window.__introAnimDone = 1;
+
+  var cv = document.createElement('canvas');
+  cv.id = 'intro-anim';
+  document.body.appendChild(cv);
+  var ctx = cv.getContext('2d');
+  var DPR = Math.min(2, window.devicePixelRatio || 1), W = 0, H = 0;
+  function size(){
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  size();
+  window.addEventListener('resize', size);
+
+  var T_FLY = 1700, T_SETTLE = 380, T_REVEAL = 2500, T_HOLD = 1100, T_FADE = 900;
+  var LEVELS = 30, PER = 26, TURNS = 1.15, ROT_SPEED = 0.9;
+  var APEX = 0.185, BASE = 0.80;
+  var t0 = 0, started = false;
+
+  function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+
+  function star(cx, cy, r, rot, alpha){
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 2.6);
+    g.addColorStop(0, 'rgba(255,248,228,.95)');
+    g.addColorStop(.42, 'rgba(255,214,150,.45)');
+    g.addColorStop(1, 'rgba(255,200,140,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'rgba(255,235,200,.9)';
+    ctx.shadowBlur = r * 1.7;
+    ctx.fillStyle = '#fff8e6';
+    ctx.beginPath();
+    for (var i = 0; i < 8; i++){
+      var rr = (i % 2 === 0) ? r : r * 0.34;
+      var a = rot + i * Math.PI / 4;
+      var x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function paint(arr){
+    for (var k = 0; k < arr.length; k++){
+      var o = arr[k];
+      ctx.fillStyle = o.c === 0 ? 'rgba(255,255,255,' + o.a + ')'
+                    : (o.c === 1 || o.c === 2 || o.c === 3) ? 'rgba(248,186,209,' + o.a + ')'
+                    : o.c === 4 ? 'rgba(240,217,166,' + o.a + ')'
+                    : 'rgba(255,238,212,' + o.a + ')';
+      ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawTree(rot, reveal, alphaAll){
+    var back = [], front = [];
+    var apexY = H * APEX, baseY = H * BASE;
+    var maxR = Math.min(W * 0.335, (baseY - apexY) * 0.315);
+    for (var j = 0; j < LEVELS; j++){
+      var s = (j + 0.5) / LEVELS;
+      if (s > reveal) continue;
+      var y = apexY + (baseY - apexY) * s;
+      var rad = maxR * Math.pow(s, 0.88);
+      var edge = 1 - clamp((reveal - s) / 0.09, 0, 1) * 0.5;
+      for (var k = 0; k < PER; k++){
+        var ang = k / PER * Math.PI * 2 + rot + s * Math.PI * 2 * TURNS;
+        var z = Math.sin(ang);
+        var al = alphaAll * (0.26 + 0.58 * (0.5 + 0.5 * z)) * edge;
+        var item = {
+          x: W / 2 + Math.cos(ang) * rad,
+          y: y + Math.sin(ang) * 2.5,
+          a: al,
+          r: 0.85 + (0.5 + 0.5 * z) * 1.5,
+          c: (j * 5 + k) % 9
+        };
+        if (z < 0) back.push(item); else front.push(item);
+      }
+    }
+    paint(back); paint(front);
+  }
+
+  function frame(now){
+    if (!t0) t0 = now;
+    var t = now - t0;
+    ctx.clearRect(0, 0, W, H);
+
+    var flyEnd = T_FLY, settleEnd = T_FLY + T_SETTLE;
+    var revealEnd = settleEnd + T_REVEAL, holdEnd = revealEnd + T_HOLD;
+    var apexY = H * APEX;
+
+    if (t < settleEnd){
+      var k1 = clamp(t / T_FLY, 0, 1);
+      var e = easeOut(k1);
+      var x = -50 + (W / 2 + 50) * e;
+      var hop = Math.abs(Math.sin(Math.PI * 3 * k1));
+      var y = apexY - hop * H * 0.075;
+      var r = 9 + 13 * e;
+      if (t > flyEnd){
+        var sd = (t - flyEnd) / T_SETTLE;
+        y = apexY - Math.sin(sd * Math.PI) * 11;
+        r = 22 + Math.sin(sd * Math.PI) * 5;
+      }
+      star(x, y, r, t / 430, 1);
+    }
+
+    if (t >= flyEnd * 0.92 && t <= holdEnd + T_FADE){
+      var rev = easeOut(clamp((t - flyEnd * 0.92) / T_REVEAL, 0, 1));
+      var spin = (t - flyEnd * 0.92) / 1000 * ROT_SPEED;
+      var aAll = 1;
+      if (t > holdEnd) aAll = clamp(1 - (t - holdEnd) / T_FADE, 0, 1);
+      drawTree(spin, Math.max(rev, 0.03), aAll);
+      var tp = clamp((t - settleEnd) / (T_REVEAL * 0.9), 0, 1);
+      star(W / 2, apexY - Math.sin(tp * Math.PI) * 4, 21 * (1 - tp * 0.34), t / 400, aAll);
+    }
+
+    if (t < holdEnd + T_FADE){
+      requestAnimationFrame(frame);
+    } else {
+      cv.classList.add('out');
+      setTimeout(function(){ if (cv.parentNode) cv.parentNode.removeChild(cv); }, T_FADE);
+    }
+  }
+
+  function begin(){
+    if (started) return;
+    started = true;
+    t0 = 0;
+    requestAnimationFrame(frame);
+  }
+
+  var born = Date.now();
+  (function waitReady(){
+    var ld = document.getElementById('loading');
+    if (!ld || ld.hidden || Date.now() - born > 6500){ begin(); }
+    else { setTimeout(waitReady, 150); }
+  })();
 })();
 </script>
 </body></html>
